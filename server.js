@@ -9,6 +9,8 @@
  */
 const http = require("node:http");
 const crypto = require("node:crypto");
+const fs = require("node:fs");
+const path = require("node:path");
 
 const PORT = Number(process.env.PORT || 8080);
 const API_KEY = process.env.KAGE_API_KEY || "";
