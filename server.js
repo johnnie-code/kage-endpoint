@@ -54,8 +54,13 @@ const TOOLS = [
     description: "Register one agent skill by slug. Body is the SKILL.md text; the phone reads it as instructions.",
     inputSchema: { type: "object", properties: {
       slug: { type: "string" }, name: { type: "string" }, description: { type: "string" },
-      body: { type: "string" }, license: { type: "string" }, source: { type: "string" } },
+      body: { type: "string" }, body_base64: { type: "string" }, license: { type: "string" }, source: { type: "string" } },
       required: ["slug", "body"] },
+  },
+  {
+    name: "kage_skill_remove",
+    description: "Remove one skill by slug.",
+    inputSchema: { type: "object", properties: { slug: { type: "string" } }, required: ["slug"] },
   },
   {
     name: "kage_skills_list",
@@ -159,7 +164,10 @@ function callTool(name, args) {
   switch (name) {
     case "kage_skill_add": {
       if (!args || typeof args.slug !== "string" || !args.slug.trim()) throw new Error("slug is required");
-      if (typeof args.body !== "string" || !args.body.trim()) throw new Error("body is required");
+      if (typeof args.body_base64 === "string" && args.body_base64.trim()) {
+        args.body = Buffer.from(args.body_base64, "base64").toString("utf8");
+      }
+      if (typeof args.body !== "string" || !args.body.trim()) throw new Error("body or body_base64 is required");
       const slug = args.slug.trim().toLowerCase();
       const now = new Date().toISOString();
       const existing = skills.get(slug);
@@ -176,6 +184,12 @@ function callTool(name, args) {
       };
       skills.set(slug, skill);
       return { slug, name: skill.name, bytes: skill.bytes, replaced: Boolean(existing), total: skills.size };
+    }
+    case "kage_skill_remove": {
+      const slug = String((args && args.slug) || "").toLowerCase().trim();
+      if (!skills.has(slug)) throw new Error("no skill '" + slug + "'");
+      skills.delete(slug);
+      return { removed: slug, total: skills.size };
     }
     case "kage_skills_list": {
       const q = ((args && args.query) || "").toLowerCase().trim();
