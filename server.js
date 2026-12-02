@@ -48,6 +48,22 @@ function authorized(req, url) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+// Skills survive a deploy: the bundle in skills.json loads at boot, and the API adds on top.
+try {
+  const bundled = JSON.parse(fs.readFileSync(path.join(__dirname, "skills.json"), "utf8"));
+  for (const [slug, k] of Object.entries(bundled)) {
+    skills.set(slug, {
+      slug, name: k.name || slug, description: k.description || "", body: k.body,
+      license: k.license || null, source: k.source || null,
+      bytes: Buffer.byteLength(k.body || ""),
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    });
+  }
+  console.log("loaded bundled skills:", skills.size);
+} catch (e) {
+  console.log("no bundled skills:", e.message);
+}
+
 const TOOLS = [
   {
     name: "kage_skill_add",
