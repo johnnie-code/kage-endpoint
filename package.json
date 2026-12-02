@@ -1,0 +1,9 @@
+{
+  "name": "kage-endpoint",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MCP endpoint for Kage, the mobile harness. Lets ChatGPT, Claude and other MCP clients queue work to the phone.",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=20" }
+}
