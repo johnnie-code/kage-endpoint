@@ -66,6 +66,11 @@ try {
   console.log("no bundled skills:", e.message);
 }
 
+const html = (res, code, body) => {
+  res.writeHead(code, { "content-type": "text/html; charset=utf-8", "access-control-allow-origin": "*" });
+  res.end("<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'>" + body);
+};
+
 const TOOLS = [
   {
     name: "kage_skill_add",
@@ -343,6 +348,24 @@ const server = http.createServer((req, res) => {
   if (url.pathname === "/" && req.method === "GET") {
     return text(res, 200,
       "kage-endpoint " + VERSION + "\n\nMCP endpoint: POST /mcp\nHealth: GET /health\nAuth: Authorization: Bearer <KAGE_API_KEY>\n");
+  }
+
+  // Skills as files, so they can be imported on the phone without an app update.
+  if (url.pathname === "/skills" && req.method === "GET") {
+    if (!authorized(req, url)) return text(res, 401, "unauthorized");
+    const rows = [...skills.values()].sort((a, b) => a.slug.localeCompare(b.slug)).map((k) =>
+      `<li><a href="/skills/${k.slug}.md?key=${encodeURIComponent(url.searchParams.get("key") || "")}">${k.slug}</a> — ${(k.description || "").slice(0, 90)}</li>`
+    ).join("\n");
+    return html(res, 200, `<h1>Kage skills (${skills.size})</h1><p>Open one, copy all of it, paste into Import skill on the phone with the same name.</p><ul>${rows}</ul>`);
+  }
+
+  const skillFile = url.pathname.match(/^\/skills\/([a-z0-9-]+)\.md$/);
+  if (skillFile && req.method === "GET") {
+    if (!authorized(req, url)) return text(res, 401, "unauthorized");
+    const k = skills.get(skillFile[1]);
+    if (!k) return text(res, 404, "no such skill");
+    res.writeHead(200, { "content-type": "text/markdown; charset=utf-8", "content-disposition": `inline; filename="${k.slug}.md"` });
+    return res.end(k.body);
   }
 
   if (url.pathname === "/health") {
