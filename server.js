@@ -175,7 +175,7 @@ const TOOLS = [
 const view = (t) => ({
   id: t.id, task: t.task, repo: t.repo || null, role: t.role || null,
   status: t.status, deviceId: t.deviceId || null, result: t.result || null,
-  ok: t.ok ?? null, createdAt: t.createdAt, updatedAt: t.updatedAt,
+  ok: t.ok ?? null, skill: t.skill || null, createdAt: t.createdAt, updatedAt: t.updatedAt,
 });
 
 function callTool(name, args) {
@@ -255,7 +255,12 @@ function callTool(name, args) {
       const next = [...tasks.values()].filter((t) => t.status === "queued").sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
       if (!next) return { task: null };
       next.status = "claimed"; next.deviceId = args.deviceId; next.updatedAt = new Date().toISOString();
-      return view(next);
+      const claimed = view(next);
+      // A claimed task carries its skill instructions, so the phone runs the skill, not a memory of it.
+      if (next.skill && skills.has(next.skill)) {
+        claimed.skillInstructions = skills.get(next.skill).body;
+      }
+      return claimed;
     }
     case "kage_task_complete": {
       const t = tasks.get(args?.taskId);
