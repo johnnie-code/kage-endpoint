@@ -16,6 +16,7 @@ const VERSION = "1.0.0";
 
 const tasks = new Map();   // id -> task
 const devices = new Map(); // id -> device
+const skills = new Map();  // slug -> skill
 const sessions = new Set();
 
 const json = (res, code, body, extra = {}) => {
@@ -48,6 +49,29 @@ function authorized(req, url) {
 }
 
 const TOOLS = [
+  {
+    name: "kage_skill_add",
+    description: "Register one agent skill by slug. Body is the SKILL.md text; the phone reads it as instructions.",
+    inputSchema: { type: "object", properties: {
+      slug: { type: "string" }, name: { type: "string" }, description: { type: "string" },
+      body: { type: "string" }, license: { type: "string" }, source: { type: "string" } },
+      required: ["slug", "body"] },
+  },
+  {
+    name: "kage_skills_list",
+    description: "List registered skills, optionally filtered by a search string.",
+    inputSchema: { type: "object", properties: { query: { type: "string" } } },
+  },
+  {
+    name: "kage_skill_get",
+    description: "Read one skill in full by slug.",
+    inputSchema: { type: "object", properties: { slug: { type: "string" } }, required: ["slug"] },
+  },
+  {
+    name: "kage_skill_use",
+    description: "Queue a task that runs with a skill's instructions attached.",
+    inputSchema: { type: "object", properties: { slug: { type: "string" }, task: { type: "string" } }, required: ["slug", "task"] },
+  },
   {
     name: "kage_ping",
     description: "Check that the Kage endpoint is reachable and see how many tasks and devices it knows about.",
@@ -133,6 +157,53 @@ const view = (t) => ({
 
 function callTool(name, args) {
   switch (name) {
+    case "kage_skill_add": {
+      if (!args || typeof args.slug !== "string" || !args.slug.trim()) throw new Error("slug is required");
+      if (typeof args.body !== "string" || !args.body.trim()) throw new Error("body is required");
+      const slug = args.slug.trim().toLowerCase();
+      const now = new Date().toISOString();
+      const existing = skills.get(slug);
+      const skill = {
+        slug,
+        name: (args.name || slug).trim(),
+        description: (args.description || "").trim(),
+        body: args.body,
+        license: args.license || null,
+        source: args.source || null,
+        bytes: Buffer.byteLength(args.body),
+        createdAt: existing ? existing.createdAt : now,
+        updatedAt: now,
+      };
+      skills.set(slug, skill);
+      return { slug, name: skill.name, bytes: skill.bytes, replaced: Boolean(existing), total: skills.size };
+    }
+    case "kage_skills_list": {
+      const q = ((args && args.query) || "").toLowerCase().trim();
+      const all = [...skills.values()]
+        .filter((k) => !q || k.slug.includes(q) || k.name.toLowerCase().includes(q) || k.description.toLowerCase().includes(q))
+        .map((k) => ({ slug: k.slug, name: k.name, description: k.description.slice(0, 140), bytes: k.bytes, license: k.license }))
+        .sort((a, b) => a.slug.localeCompare(b.slug));
+      return { count: all.length, skills: all };
+    }
+    case "kage_skill_get": {
+      const k = skills.get(String((args && args.slug) || "").toLowerCase().trim());
+      if (!k) throw new Error("no skill '" + (args && args.slug) + "'");
+      return k;
+    }
+    case "kage_skill_use": {
+      const k = skills.get(String((args && args.slug) || "").toLowerCase().trim());
+      if (!k) throw new Error("no skill '" + (args && args.slug) + "'");
+      if (!args.task || !String(args.task).trim()) throw new Error("task is required");
+      const now = new Date().toISOString();
+      const t = {
+        id: "tsk_" + crypto.randomBytes(6).toString("hex"),
+        task: String(args.task).trim(), repo: null, role: null, skill: k.slug,
+        status: "queued", deviceId: null, result: null, ok: null,
+        createdAt: now, updatedAt: now,
+      };
+      tasks.set(t.id, t);
+      return view(t);
+    }
     case "kage_ping":
       return { open: [...tasks.values()].filter((t) => t.status === "queued").length, devices: devices.size, version: VERSION };
     case "kage_task_create": {
@@ -238,7 +309,7 @@ const server = http.createServer((req, res) => {
   }
 
   if (url.pathname === "/health") {
-    return json(res, 200, { status: "ok", version: VERSION, tools: TOOLS.length, tasks: tasks.size, devices: devices.size, authConfigured: Boolean(API_KEY) });
+    return json(res, 200, { status: "ok", version: VERSION, tools: TOOLS.length, tasks: tasks.size, devices: devices.size, skills: skills.size, authConfigured: Boolean(API_KEY) });
   }
 
   if (url.pathname === "/mcp" && req.method === "GET") {
